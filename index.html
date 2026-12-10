@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Global Farmer Field School Dashboard</title>
+<link rel="stylesheet" href="lib/leaflet.css">
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+<div id="app">
+  <header class="top">
+    <div class="brand">
+      <div class="logo" aria-hidden="true">FFS</div>
+      <div>
+        <h1 data-i18n="title">Global Farmer Field School Dashboard</h1>
+        <p data-i18n="subtitle">Farmer Field Schools and people trained through FAO projects</p>
+      </div>
+    </div>
+    <div class="top-right">
+      <label class="lang"><span class="sr" data-i18n="language">Language</span>
+        <select id="lang">
+          <option value="en">English</option>
+          <option value="fr">Français</option>
+          <option value="es">Español</option>
+        </select>
+      </label>
+    </div>
+  </header>
+
+  <nav class="tabs" role="tablist">
+    <button role="tab" data-tab="overview" class="on" data-i18n="tab_overview">Overview</button>
+    <button role="tab" data-tab="trends" data-i18n="tab_trends">Trends</button>
+    <button role="tab" data-tab="compare" data-i18n="tab_compare">Comparison</button>
+    <button role="tab" data-tab="build" data-i18n="tab_build">Build your own</button>
+    <button role="tab" data-tab="reports" data-i18n="tab_reports">Reports</button>
+  </nav>
+
+  <section class="filters" id="filters"></section>
+
+  <main>
+    <!-- OVERVIEW -->
+    <section class="panel on" id="p-overview">
+      <div class="kpis" id="kpis"></div>
+      <div class="kpis2" id="kpis2"></div>
+      <div class="grid g-ov1">
+        <div class="card map-card">
+          <div class="card-h">
+            <div><h2 data-i18n="map_title">People reached by area</h2><p class="sub" data-i18n="map_sub">Click an area to filter the dashboard</p></div>
+            <div class="seg-wrap">
+              <div class="seg" id="mapLevel"><button data-v="country" data-i18n="lvl_country">Country</button><button data-v="admin1" class="on" data-i18n="lvl_admin1">Admin 1</button><button data-v="admin2" data-i18n="lvl_admin2">Admin 2</button></div>
+              <div class="seg" id="mapMeasure"><button data-v="tr" class="on" data-i18n="m_tr">People trained</button><button data-v="ffs" data-i18n="m_ffs">FFS running</button></div>
+            </div>
+          </div>
+          <div id="map"></div>
+          <div class="legend" id="legend"></div>
+          <p class="disclaimer" data-i18n="map_discl">The boundaries and names shown and the designations used on this map do not imply official endorsement or acceptance by the United Nations.</p>
+        </div>
+        <div class="stack">
+          <div class="card"><div class="card-h"><h2 data-i18n="c_gender">People trained by gender</h2></div><div class="ch h300"><canvas id="cGender"></canvas></div></div>
+          <div class="card"><div class="card-h"><h2 data-i18n="c_sec">Individuals trained by sector of production</h2></div><div class="ch fit"><canvas id="cSec"></canvas></div></div>
+        </div>
+      </div>
+      <div class="grid g2">
+        <div class="card"><div class="card-h"><h2 data-i18n="c_act_tr">Individuals trained by type of activity</h2></div><div class="ch fit"><canvas id="cActTr"></canvas></div></div>
+        <div class="card"><div class="card-h"><h2 data-i18n="c_act_ffs">FFS running per type of activity</h2></div><div class="ch fit"><canvas id="cActFfs"></canvas></div></div>
+      </div>
+      <div class="grid g2">
+        <div class="card"><div class="card-h"><h2 data-i18n="c_donor">Individuals trained per donor</h2></div><div class="scroll-box"><div class="ch scroll-in"><canvas id="cDonor"></canvas></div></div></div>
+        <div class="card"><div class="card-h"><h2 data-i18n="c_ctry_ffs">FFS running per country</h2></div><div class="scroll-box"><div class="ch scroll-in"><canvas id="cCtryFfs"></canvas></div></div></div>
+      </div>
+      <div class="card">
+        <div class="card-h"><div><h2 data-i18n="c_countries">Countries</h2><p class="sub" data-i18n="c_countries_sub">Sorted by FFS running · click a row to filter</p></div>
+          <button class="ghost sm" data-csv="countries" data-i18n="dl_csv">Download CSV</button></div>
+        <div class="tbl-wrap"><table class="tbl" id="tCountries"></table></div>
+      </div>
+    </section>
+
+    <!-- TRENDS -->
+    <section class="panel" id="p-trends">
+      <div class="card">
+        <div class="card-h">
+          <div><h2 data-i18n="t_title">Trends over time</h2><p class="sub" id="tSub"></p></div>
+          <div class="ctrls">
+            <label><span data-i18n="measure">Measure</span><select id="tMeasure"></select></label>
+            <label><span data-i18n="split_by">Split by</span><select id="tSplit"></select></label>
+            <label><span data-i18n="period">Period</span><select id="tPeriod"><option value="y" data-i18n="year">Year</option><option value="q" data-i18n="quarter">Quarter</option></select></label>
+            <label class="inline"><input type="checkbox" id="tCum"> <span data-i18n="cumulative">Cumulative</span></label>
+          </div>
+        </div>
+        <div class="ch h360"><canvas id="cTrend"></canvas></div>
+      </div>
+      <div class="grid g2">
+        <div class="card"><div class="card-h"><h2 data-i18n="t_women">People trained by gender and year</h2></div><div class="ch h260"><canvas id="cWomen"></canvas></div></div>
+        <div class="card"><div class="card-h"><h2 data-i18n="t_ach">FFS reported against annual targets</h2></div><div class="ch h260"><canvas id="cAch"></canvas></div></div>
+      </div>
+      <div class="card"><div class="card-h"><h2 data-i18n="t_table">Year by year</h2><button class="ghost sm" data-csv="trend" data-i18n="dl_csv">Download CSV</button></div>
+        <div class="tbl-wrap"><table class="tbl" id="tTrend"></table></div></div>
+    </section>
+
+    <!-- COMPARISON -->
+    <section class="panel" id="p-compare">
+      <div class="card">
+        <div class="card-h">
+          <div><h2 data-i18n="cmp_title">Compare side by side</h2><p class="sub" data-i18n="cmp_sub">Pick what to compare, then choose up to 4 items</p></div>
+          <div class="ctrls">
+            <label><span data-i18n="compare">Compare</span><select id="cmpDim"></select></label>
+            <label><span data-i18n="add_item">Add</span><select id="cmpAdd"></select></label>
+          </div>
+        </div>
+        <div class="chips" id="cmpChips"></div>
+        <div class="cmp-cards" id="cmpCards"></div>
+      </div>
+      <div class="grid g2">
+        <div class="card"><div class="card-h"><h2 data-i18n="cmp_bars">Key figures</h2><select id="cmpMeasure"></select></div><div class="ch h300"><canvas id="cCmpBar"></canvas></div></div>
+        <div class="card"><div class="card-h"><h2 data-i18n="cmp_trend">Over time</h2></div><div class="ch h300"><canvas id="cCmpLine"></canvas></div></div>
+      </div>
+      <div class="card"><div class="card-h"><h2 data-i18n="cmp_mix">Activity mix (% of FFS)</h2></div><div class="ch h300"><canvas id="cCmpMix"></canvas></div></div>
+    </section>
+
+    <!-- BUILD YOUR OWN -->
+    <section class="panel" id="p-build">
+      <div class="card">
+        <div class="card-h"><div><h2 data-i18n="b_title">Build your own chart</h2><p class="sub" data-i18n="b_sub">Choose what to show, then add it to your dashboard below</p></div></div>
+        <div class="builder">
+          <label><span data-i18n="b_type">Chart type</span><select id="bType">
+            <option value="bar" data-i18n="ct_bar">Bars</option><option value="hbar" data-i18n="ct_hbar">Horizontal bars</option>
+            <option value="line" data-i18n="ct_line">Line</option><option value="doughnut" data-i18n="ct_donut">Doughnut</option>
+            <option value="stack" data-i18n="ct_stack">Stacked bars</option><option value="table" data-i18n="ct_table">Table</option></select></label>
+          <label><span data-i18n="measure">Measure</span><select id="bMeasure"></select></label>
+          <label><span data-i18n="group_by">Group by</span><select id="bDim"></select></label>
+          <label><span data-i18n="split_by">Split by</span><select id="bSplit"></select></label>
+          <label><span data-i18n="show_top">Show top</span><select id="bTop"><option>5</option><option selected>10</option><option>15</option><option>25</option><option value="0" data-i18n="all">All</option></select></label>
+          <label><span data-i18n="b_name">Title</span><input id="bTitle" type="text"></label>
+        </div>
+        <div class="ch h360" id="bChartWrap"><canvas id="cBuild"></canvas></div>
+        <div class="tbl-wrap" id="bTableWrap" hidden><table class="tbl" id="tBuild"></table></div>
+        <div class="actions">
+          <button class="primary" id="bAdd" data-i18n="b_add">Add to my dashboard</button>
+          <button class="ghost" id="bPng" data-i18n="dl_png">Download image</button>
+          <button class="ghost" id="bCsv" data-i18n="dl_csv">Download CSV</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-h"><div><h2 data-i18n="b_my">My dashboard</h2><p class="sub" data-i18n="b_my_sub">Saved in this browser · charts follow the filters above</p></div>
+          <button class="ghost sm" id="bClear" data-i18n="b_clear">Remove all</button></div>
+        <div class="mygrid" id="myGrid"></div>
+        <p class="empty" id="myEmpty" data-i18n="b_empty">No charts yet. Build one above and select “Add to my dashboard”.</p>
+      </div>
+    </section>
+
+    <!-- REPORTS -->
+    <section class="panel" id="p-reports">
+      <div class="card ask">
+        <div class="card-h"><div><h2 data-i18n="ask_title">Ask the data</h2><p class="sub" data-i18n="ask_sub2">Ask in your own words. I remember what we are talking about, so you can follow up with “and women?” or “what about 2024?”.</p></div>
+          <button class="ghost sm" id="chatNew" data-i18n="chat_new">New conversation</button></div>
+        <div class="chat" id="chatLog" aria-live="polite"></div>
+        <div class="chips" id="chatChips"></div>
+        <div class="ask-row"><input id="askQ" type="text" data-i18n-ph="ask_ph" placeholder="e.g. How many Farmer Business Schools in Kenya in 2024?" autocomplete="off"><button class="primary" id="askGo" data-i18n="ask_go">Ask</button></div>
+      </div>
+      <div class="card">
+        <div class="card-h"><div><h2 data-i18n="r_title">Create a report</h2><p class="sub" data-i18n="r_sub">Choose the scope, then download it as PDF, Word or Excel</p></div></div>
+        <div class="rform">
+          <label><span data-i18n="r_scope">Scope</span><select id="rScope"><option value="global" data-i18n="r_global">Global</option><option value="region" data-i18n="f_region">FAO region</option><option value="country" data-i18n="f_country">Country</option></select></label>
+          <label id="rWhichL"><span data-i18n="r_which">Which</span><select id="rWhich"></select></label>
+          <label><span data-i18n="f_years">Years</span><div class="yr"><select id="ry0"></select><span>–</span><select id="ry1"></select></div></label>
+          <label><span data-i18n="language">Language</span><select id="rLang"><option value="en">English</option><option value="fr">Français</option><option value="es">Español</option></select></label>
+        </div>
+        <fieldset class="acts"><legend data-i18n="r_acts">Activity types</legend><div id="rActs"></div></fieldset>
+        <fieldset class="acts photos"><legend data-i18n="r_photos">Photos (optional)</legend>
+          <p class="sub" data-i18n="r_photos_hint">Add up to 6 photos (JPG or PNG). They appear in the report with your captions. Photos stay on your computer: nothing is uploaded to a server.</p>
+          <label class="upload"><input type="file" id="rPhotos" accept="image/*" multiple> <span data-i18n="r_add_photos">Choose photos</span></label>
+          <div id="rThumbs" class="thumbs"></div>
+        </fieldset>
+        <label class="inline" style="margin-top:10px"><input type="checkbox" id="rMap" checked> <span data-i18n="r_incl_map">Include a map</span></label>
+        <div class="actions">
+          <button class="primary" id="rPreview" data-i18n="r_preview">Preview report</button>
+          <button class="ghost" id="rPdf" data-i18n="r_pdf">Download PDF</button>
+          <button class="ghost" id="rDoc" data-i18n="r_doc">Download Word</button>
+          <button class="ghost" id="rXls" data-i18n="r_xls">Download Excel data</button>
+        </div>
+        <div id="rOut" class="report"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <div>
+      <strong data-i18n="footer_src">Data source</strong>: <span id="srcLine">PAID database (FAO), Farmer Field School records</span>
+      <span class="dot">·</span><span id="lastUpd"></span>
+    </div>
+    <div class="links">
+      <a href="https://www.fao.org/farmer-field-schools/en/" target="_blank" rel="noopener noreferrer" data-i18n="footer_ffs">Global Farmer Field School Platform</a>
+      <a href="https://www.fao.org/contact-us/terms/en/" target="_blank" rel="noopener noreferrer" data-i18n="footer_terms">Terms and Conditions</a>
+      <a href="https://www.fao.org/contact-us/data-protection-and-privacy/en/" target="_blank" rel="noopener noreferrer" data-i18n="footer_privacy">Data protection and privacy notice</a>
+      <span>© FAO 2026</span>
+    </div>
+  </footer>
+</div>
+
+<div id="loading" class="loading"><div class="spin"></div><p data-i18n="loading">Loading data…</p></div>
+<div id="tip" class="tip" hidden></div>
+
+<script src="lib/xlsx.full.min.js"></script>
+<script src="lib/chart.umd.js"></script>
+<script src="lib/leaflet.js"></script>
+<script src="lib/jspdf.umd.min.js"></script>
+<script src="lib/jspdf.plugin.autotable.min.js"></script>
+<script src="lib/docx.umd.js"></script>
+<script>
+// Where the data and map files are. Change DATA_FILE if you rename the Excel file.
+window.FFS_CONFIG = {
+  DATA_FILE: 'data/FFS_PAID_Database.xlsx',
+  SHEET: 'FFS_master_2019_2026',
+  LISTS_SHEET: 'Lists',
+  FLAG_LIMIT: 1000,  // one record reporting this many FFS or more is flagged "to check"
+  CHAT_FILE: 'data/FFS_chatbot_keywords.xlsx'   // keywords and follow-up questions for "Ask the data"
+};
+</script>
+<script src="js/i18n.js"></script>
+<script src="js/app.js"></script>
+<script src="js/report.js"></script>
+<script src="js/chat.js"></script>
+</body>
+</html>
