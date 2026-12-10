@@ -176,3 +176,25 @@ fieldset.acts legend{font-size:12px;color:var(--muted);font-weight:600;padding:0
 .chips button{border:1px solid #116AAB;color:#116AAB;background:#fff;border-radius:16px;padding:5px 12px;font-size:13px;cursor:pointer}
 .chips button:hover{background:#E5ECF4}.chips .lbl{font-size:12px;color:var(--muted);align-self:center}
 .rep img.chart1{display:block;max-width:640px;width:100%;margin:6px auto 4px;border:1px solid var(--line);border-radius:6px}
+
+/* language selector on the tab bar (no page header) */
+.tabs{align-items:center}.tabs .lang{margin-left:auto;padding-bottom:4px}
+.tabs .lang select{background:#fff;color:var(--forest);border:1px solid #C9D3DD;border-radius:8px;padding:6px 10px;font-weight:600}
+.b-head{font-size:16px;color:var(--forest);margin:8px 0 4px}
+.b-kpi{display:flex;flex-wrap:wrap;gap:12px;margin:8px 0}
+.kcard{flex:1 1 200px;background:#1C4767;color:#fff;border-radius:10px;padding:14px 18px}
+.kcard .l{font-size:13px;color:#C9D9EA}.kcard .v{font-size:38px;font-weight:800;line-height:1.15}.kcard .s{font-size:12px;color:#C9D9EA}
+.kcard.sm{background:#E5ECF4;color:var(--ink)}.kcard.sm .l,.kcard.sm .s{color:var(--muted)}.kcard.sm .v{font-size:24px;color:#1C4767}
+.b-map{height:380px;border-radius:8px;overflow:hidden;background:#F7F8F9}.tile .b-map{height:260px}
+.tile .b-kpi{margin:4px 0}
+.r-scope{background:#E5ECF4;border-radius:8px;padding:10px 14px;margin:6px 0 12px;font-size:13.5px;color:var(--ink)}
+.r-scope b{color:#1C4767}
+.chat-hist{margin:6px 0;font-size:13px}.chat-hist summary{cursor:pointer;color:#116AAB;font-weight:600}
+.chat-hist .item{display:flex;gap:8px;align-items:center;padding:6px 4px;border-bottom:1px solid var(--line)}
+.chat-hist .item button.open{flex:1;text-align:left;background:none;border:0;cursor:pointer;color:var(--ink);font-size:13px}
+.chat-hist .item button.open:hover{color:#116AAB}.chat-hist .item small{color:var(--muted);white-space:nowrap}
+.chat-hist .item button.del{border:0;background:none;color:var(--muted);cursor:pointer;font-size:16px}
+.chat-hist .none{color:var(--muted);padding:6px 4px}
+.rep .hdr-img{width:100%;max-height:260px;object-fit:cover;border-radius:6px;margin-bottom:10px}
+.mini-legend{background:rgba(255,255,255,.9);padding:4px 6px;border-radius:6px;font-size:11px;display:flex;flex-wrap:wrap;gap:6px}.mini-legend i{display:inline-block;width:12px;height:10px;margin-right:3px;vertical-align:middle}
+.b-kpi[hidden],.b-map[hidden]{display:none}
