@@ -4,7 +4,7 @@
 const X = window.FFS, $ = id => document.getElementById(id);
 let RL = 'en';
 const rt = (k, v) => { let s = (X.I18N[RL] && X.I18N[RL][k]) || X.I18N.en[k] || k; if (v) for (const x in v) s = s.split('{' + x + '}').join(v[x]); return s; };
-const rtv = v => { if (RL === 'en' || !window.I18N_VALUES[RL]) return v; const d = window.I18N_VALUES[RL]; return d[v] || d[X.actKey(v)] || v; };
+const rtv = v => { if (RL === 'en' || !window.I18N_VALUES[RL]) return v; const d = window.I18N_VALUES[RL]; if (d[v]) return d[v]; const m = String(v).match(/^(.*) \(([A-Z]{3})\)$/); if (m && d[m[1]]) return d[m[1]] + ' (' + m[2] + ')'; return d[X.actKey(v)] || v; };
 // sentences for the narrative sections of the report
 const NARR = {
   en: { h_reach: 'Who was trained', h_act: 'How people were trained', h_where: 'Where the work took place', h_time: 'Change over time', h_part: 'Partners and funding', and: ' and ',
@@ -97,43 +97,62 @@ const rloc = () => ({ en: 'en-GB', fr: 'fr-FR', es: 'es-ES' })[RL];
 const rn = n => (n == null || isNaN(n)) ? '–' : Math.round(n).toLocaleString(rloc()).replace(/ /g, ' ');
 const rp = n => (n == null || isNaN(n)) ? '–' : (n * 100).toLocaleString(rloc(), { maximumFractionDigits: 0 }).replace(/ /g, ' ') + (RL === 'en' ? '%' : ' %');
 
-function fillWhich() {
-  const sc = $('rScope').value, rows = X.ROWS, cur = $('rWhich').value;
-  $('rWhichL').style.visibility = sc === 'global' ? 'hidden' : 'visible';
-  if (sc === 'region') X.fillSelect($('rWhich'), X.uniq(rows, 'reg').filter(v => v !== 'Not specified'), null, cur);
-  else if (sc === 'country') X.fillSelect($('rWhich'), X.uniq(rows, 'ctry').filter(v => v !== 'Not specified' && !/office/i.test(v)), null, cur);
-  else $('rWhich').innerHTML = '';
+// the report follows the dashboard filters at the top of the page
+function scopeOf() {
+  const F = X.F, one = k => F[k].size === 1 ? [...F[k]][0] : null;
+  if (F.country.size === 1) return { scope: 'country', which: one('country') };
+  if (F.country.size > 1) return { scope: 'multi', which: [...F.country] };
+  if (F.sub.size === 1) return { scope: 'sub', which: one('sub') };
+  if (F.region.size === 1) return { scope: 'region', which: one('region') };
+  if (F.region.size > 1) return { scope: 'multi', which: [...F.region] };
+  return { scope: 'global', which: '' };
 }
+function filtersText() {
+  const F = X.F, lab = { sector: 'f_sector', activity: 'f_activity', project: 'f_project', donor: 'f_donor', ptype: 'f_ptype' }, out = [];
+  Object.keys(lab).forEach(k => { if (F[k].size) out.push(rt(lab[k]) + ': ' + [...F[k]].map(rtv).join(', ')); });
+  if (F.sub.size && F.country.size) out.push(rt('f_sub') + ': ' + [...F.sub].map(rtv).join(', '));
+  return out.join(' · ');
+}
+function scopeName(sc) {
+  if (sc.scope === 'global') return rt('rep_scope_global');
+  if (sc.scope === 'multi') return sc.which.length <= 4 ? sc.which.map(rtv).join(', ') : rt('rep_scope_sel', { n: sc.which.length });
+  return rtv(sc.which);
+}
+function scopeLine() {
+  if (!$('rScopeLine')) return;
+  const keep = RL; RL = X.LANG; const sc = scopeOf(), f = filtersText();
+  $('rScopeLine').innerHTML = `${X.esc(X.t('r_covers'))}: <b>${X.esc(scopeName(sc))}</b> · <b>${X.esc(perOf())}</b>${f ? ' · ' + X.esc(f) : ''}<br><span class="sub">${X.esc(X.t('r_change'))}</span>`;
+  RL = keep;
+}
+function perOf() { const ys = X.selYears(), run = ys.every((y, i) => !i || y === ys[i - 1] + 1); return ys.length === 1 ? String(ys[0]) : run ? ys[0] + '–' + ys[ys.length - 1] : ys.join(', '); }
 function init() {
-  const ys = X.META.years;
-  X.fillSelect($('ry0'), ys, null, ys[0], String); X.fillSelect($('ry1'), ys, null, ys[ys.length - 1], String);
   $('rLang').value = X.LANG;
-  acts();
-  $('rScope').onchange = fillWhich; fillWhich();
   $('rPreview').onclick = preview;
   $('rPhotos').onchange = e => addPhotos(e.target.files);
+  $('rHeader').onchange = e => addHeader(e.target.files[0]);
   $('rPdf').onclick = () => run(pdf); $('rDoc').onclick = () => run(word); $('rXls').onclick = () => run(xls);
+  scopeLine();
 }
-function acts() {
-  const prev = new Set([...document.querySelectorAll('#rActs input:not(:checked)')].map(i => i.value));
-  $('rActs').innerHTML = X.uniq(X.ROWS, 'act').map(a => `<label><input type="checkbox" value="${X.esc(a)}" ${prev.has(a) ? '' : 'checked'}> ${X.esc(X.tv(a))}</label>`).join('');
-}
+// used by "Ask the data": set the dashboard filters, then the report follows them
 function prefill(o) {
-  $('rScope').value = o.scope; fillWhich(); if (o.which) $('rWhich').value = o.which;
-  $('ry0').value = o.y0; $('ry1').value = o.y1;
-  document.querySelectorAll('#rActs input').forEach(i => { i.checked = !o.acts || !o.acts.length || o.acts.includes(i.value); });
+  const F = X.F; ['country', 'region', 'sub', 'activity', 'year'].forEach(k => F[k].clear());
+  if (o.scope === 'country' && o.which) F.country.add(o.which);
+  if (o.scope === 'region' && o.which) F.region.add(o.which);
+  if (o.y0) X.META.years.filter(y => y >= o.y0 && y <= o.y1).forEach(y => F.year.add(y));
+  (o.acts || []).forEach(a => F.activity.add(a));
+  X.update();
 }
 function spec() {
-  let y0 = +$('ry0').value, y1 = +$('ry1').value; if (y0 > y1) [y0, y1] = [y1, y0];
-  return { scope: $('rScope').value, which: $('rWhich').value, y0, y1, lang: $('rLang').value, acts: [...document.querySelectorAll('#rActs input:checked')].map(i => i.value) };
+  const sc = scopeOf(), ys = X.selYears();
+  return Object.assign(sc, { rows: X.filtered(), years: ys, y0: ys[0], y1: ys[ys.length - 1], per: perOf(), lang: $('rLang').value });
 }
+const scopeOfName = s => scopeName(s);
 function build(s) {
   RL = s.lang;
-  const rows = X.ROWS.filter(r => (X.F.flag || !r.flag) && r.y >= s.y0 && r.y <= s.y1 && s.acts.includes(r.act) &&
-    (s.scope !== 'region' || r.reg === s.which) && (s.scope !== 'country' || r.ctry === s.which));
+  const rows = s.rows;
   const o = X.total(rows), pw = X.mv(o, 'pw');
-  const scopeName = s.scope === 'global' ? rt('rep_scope_global') : rtv(s.which);
-  const years = X.META.years.filter(y => y >= s.y0 && y <= s.y1), gy = X.group(rows, r => r.y);
+  const scopeName = scopeOfName(s), filt = filtersText();
+  const years = s.years, gy = X.group(rows, r => r.y);
   const byYear = years.map(y => { const g = gy.get(y) || X.total([]); return [String(y), g.ffs, g.tr, X.mv(g, 'pw'), g.proj.size]; });
   const ga = [...X.group(rows, r => r.act).entries()].sort((a, b) => b[1].ffs - a[1].ffs || b[1].tr - a[1].tr);
   const byAct = ga.map(([k, g]) => [rtv(k), g.ffs, o.ffs ? g.ffs / o.ffs : null, g.trAll, g.fem + g.male ? g.fem / (g.fem + g.male) : null]);
@@ -141,14 +160,14 @@ function build(s) {
   const byArea = [...X.group(rows, areaKey).entries()].sort((a, b) => b[1].ffs - a[1].ffs || b[1].tr - a[1].tr).slice(0, 25).map(([k, g]) => [k, g.ffs, g.tr, X.mv(g, 'pw'), g.proj.size]);
   const pinfo = {}; rows.forEach(r => { if (r.proj) pinfo[r.proj] = [r.title, r.donor]; });
   const byProj = [...X.group(rows, r => r.proj || null).entries()].sort((a, b) => b[1].ffs - a[1].ffs || b[1].tr - a[1].tr).slice(0, 25).map(([k, g]) => [k, (pinfo[k][0] || '').slice(0, 90), pinfo[k][1], g.ffs, g.tr]);
-  const per = s.y0 === s.y1 ? String(s.y0) : s.y0 + '–' + s.y1;
+  const per = s.per;
   const sum = [rt('rep_s1', { a: s.y0, b: s.y1, scope: scopeName, ffs: rn(o.ffs), tr: rn(o.tr), pw: rp(pw) }), rt('rep_s2', { ctry: rn(o.ctry.size), dist: rn(o.dist.size), proj: rn(o.proj.size) })];
   if (ga.length && o.ffs) sum.push(rt('rep_s3', { act: rtv(ga[0][0]), sh: rp(ga[0][1].ffs / o.ffs) }));
   const best = byYear.slice().sort((a, b) => b[1] - a[1])[0]; if (best && best[1] && years.length > 1) sum.push(rt('rep_s4', { y: best[0], n: rn(best[1]) }));
   if (o.tgt && o.tgtRep / o.tgt <= 2) sum.push(rt('rep_s5', { t: rn(o.tgt), r: rn(o.tgtRep), p: rp(o.tgtRep / o.tgt) }));
   const narr = narrative(rows, o, s, scopeName, years, gy);
   const today = new Date().toLocaleDateString(rloc(), { day: 'numeric', month: 'long', year: 'numeric' });
-  return { s, rows, o, pw, scopeName, per, byYear, byAct, byArea, byProj, sum, narr, today,
+  return { s, rows, o, pw, scopeName, filt, per, byYear, byAct, byArea, byProj, sum, narr, today,
     kpi: [[rt('k_ffs'), rn(o.ffs)], [rt('k_fem'), rn(o.fem)], [rt('k_male'), rn(o.male)], [rt('k_tr'), rn(o.tr)]],
     areaLabel: s.scope === 'country' ? rt('d_admin1') : rt('d_country') };
 }
@@ -177,16 +196,16 @@ function charts(R) {
 function html(R, imgs) {
   const tb = (head, rows, fmt) => `<table class="tbl"><thead><tr>${head.map((h, i) => `<th class="${i ? 'n' : ''}">${X.esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map(r => '<tr>' + r.map((v, i) => `<td class="${i && typeof v !== 'string' ? 'n' : ''}">${X.esc(fmt ? fmt(v, i) : v)}</td>`).join('') + '</tr>').join('')}</tbody></table>`;
   const f = (v, i, pc) => typeof v === 'number' ? (pc.includes(i) ? rp(v) : rn(v)) : (v == null ? '–' : v);
-  return `<div class="rep"><h1>${R.s.scope === 'country' && R.rows[0] ? X.flag(R.rows[0].iso, 22) + ' ' : ''}${X.esc(rt('rep_title'))}: ${X.esc(R.scopeName)}</h1><p class="meta">${X.esc(R.per)} · ${X.esc(rt('rep_gen', { d: R.today }))}</p>
+  return `<div class="rep">${R.header ? `<img class="hdr-img" src="${R.header.url}" alt="">` : ''}<h1>${R.s.scope === 'country' && R.rows[0] ? X.flag(R.rows[0].iso, 22) + ' ' : ''}${X.esc(rt('rep_title'))}: ${X.esc(R.scopeName)}</h1><p class="meta">${X.esc(R.per)} · ${X.esc(rt('rep_gen', { d: R.today }))}${R.filt ? '<br>' + X.esc(rt('r_filters')) + ': ' + X.esc(R.filt) : ''}</p>
     <h2>${X.esc(rt('rep_summary'))}</h2><p>${X.esc(R.sum.join(' '))}</p>
     <h2>${X.esc(rt('rep_key'))}</h2><div class="rk">${R.kpi.map(k => `<div>${X.esc(k[0])}<b>${X.esc(k[1])}</b></div>`).join('')}</div>
     ${R.narr.map(n => `<h2>${X.esc(n.h)}</h2><p>${X.esc(n.p.join(' '))}</p>${n.img === 'map' && R.map ? `<img class="map" src="${R.map}" alt="${X.esc(rt('rep_map'))}"><p class="disclaimer">${X.esc(rt('map_discl'))}</p>` : n.img === 'year' ? `<img class="chart1" src="${imgs[0]}" alt="${X.esc(rt('rep_by_year'))}">` : n.img === 'act' ? `<img class="chart1" src="${imgs[1]}" alt="${X.esc(rt('rep_by_act'))}">` : ''}`).join('')}
-    ${R.photos.length ? `<h2>${X.esc(rt('rep_photos'))}</h2><div class="photos">${R.photos.map(p => `<figure><img src="${p.url}" alt="${X.esc(p.cap)}"><figcaption>${X.esc(p.cap)}</figcaption></figure>`).join('')}</div>` : ''}
     <h2>${X.esc(rt('rep_by_year'))}</h2>${tb([rt('year'), rt('m_ffs'), rt('m_tr'), rt('m_pw'), rt('m_proj')], R.byYear, (v, i) => f(v, i, [3]))}
     <h2>${X.esc(rt('rep_by_act'))}</h2>${tb([rt('d_activity'), rt('m_ffs'), rt('share'), rt('m_trall'), rt('m_pw')], R.byAct, (v, i) => f(v, i, [2, 4]))}
     <h2>${X.esc(rt('rep_by_area'))}</h2>${tb([R.areaLabel, rt('m_ffs'), rt('m_tr'), rt('m_pw'), rt('m_proj')], R.byArea, (v, i) => f(v, i, [3]))}
     <h2>${X.esc(rt('rep_by_proj'))}</h2>${tb([rt('project'), rt('title_col'), rt('donor'), rt('m_ffs'), rt('m_tr')], R.byProj, (v, i) => f(v, i, []))}
-    <h2>${X.esc(rt('rep_notes'))}</h2><ul><li>${X.esc(rt('rep_n1'))}</li><li>${X.esc(rt('rep_n2', { n: rn(X.CFG.FLAG_LIMIT) }))}</li><li>${X.esc(rt('rep_n3'))}</li></ul></div>`;
+    <h2>${X.esc(rt('rep_notes'))}</h2><ul><li>${X.esc(rt('rep_n1'))}</li><li>${X.esc(rt('rep_n2', { n: rn(X.CFG.FLAG_LIMIT) }))}</li><li>${X.esc(rt('rep_n3'))}</li></ul>
+    ${R.photos.length ? `<h2>${X.esc(rt('rep_annex'))}</h2><div class="photos">${R.photos.map(p => `<figure><img src="${p.url}" alt="${X.esc(p.cap)}"><figcaption>${X.esc(p.cap)}</figcaption></figure>`).join('')}</div>` : ''}</div>`;
 }
 
 // ---------- photos ----------
@@ -197,7 +216,7 @@ function thumbs() {
   $('rThumbs').querySelectorAll('input').forEach(inp => inp.oninput = () => { PHOTOS[+inp.dataset.c].cap = inp.value; });
 }
 function addPhotos(files) {
-  [...files].slice(0, 6 - PHOTOS.length).forEach(f => {
+  [...files].slice(0, 12 - PHOTOS.length).forEach(f => {
     if (!/^image\//.test(f.type)) return;
     const rd = new FileReader();
     rd.onload = () => { const im = new Image(); im.onload = () => {
@@ -209,6 +228,20 @@ function addPhotos(files) {
   });
   $('rPhotos').value = '';
 }
+// header image: one picture across the top of the report
+let HEADER = null;
+function addHeader(f) {
+  if (!f || !/^image\//.test(f.type)) return;
+  const rd = new FileReader();
+  rd.onload = () => { const im = new Image(); im.onload = () => {
+    const k = Math.min(1, 2000 / im.width), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+    const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height);
+    HEADER = { url: c.toDataURL('image/jpeg', 0.88), w: c.width, h: c.height };
+    $('rHeaderThumb').innerHTML = `<div class="thumb"><img src="${HEADER.url}" alt=""><button aria-label="${X.esc(rt('remove'))}">×</button></div>`;
+    $('rHeaderThumb').querySelector('button').onclick = () => { HEADER = null; $('rHeaderThumb').innerHTML = ''; }; };
+    im.src = rd.result; };
+  rd.readAsDataURL(f); $('rHeader').value = '';
+}
 
 // ---------- map image for the report ----------
 function bboxOf(geom, b) {
@@ -217,7 +250,7 @@ function bboxOf(geom, b) {
 }
 function mapImg(R) {
   const G = X.GEO, W = 1600, H = 820, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
-  const country = R.s.scope === 'country', iso = country && R.rows.length ? R.rows[0].iso : null;
+  const country = R.s.scope === 'country' && R.rows.length > 0, iso = country ? R.rows[0].iso : null;
   let feats, vals = new Map(), lvl;
   const g1 = country ? X.group(R.rows.filter(r => r.p1), r => r.p1) : null;
   if (country && g1.size) { feats = G.admin1.features.filter(f => g1.has(f.properties.p)); g1.forEach((o, k) => vals.set(k, o.ffs)); lvl = rt('d_admin1'); }
@@ -257,7 +290,7 @@ function mapImg(R) {
 }
 
 let LAST = null;
-function make() { const s = spec(); if (!s.acts.length) { $('rOut').innerHTML = ''; return null; } const R = build(s); R.imgs = charts(R); R.map = $('rMap').checked ? mapImg(R) : null; R.photos = PHOTOS.slice(); LAST = R; return R; }
+function make() { const s = spec(); const R = build(s); R.imgs = charts(R); R.map = $('rMap').checked ? mapImg(R) : null; R.photos = PHOTOS.slice(); R.header = HEADER; LAST = R; return R; }
 function preview() {
   const R = make(); if (!R) return;
   $('rOut').innerHTML = R.rows.length ? html(R, R.imgs) : `<div class="answer"><p>${X.esc(rt('ask_no_data'))}</p></div>`;
@@ -272,7 +305,10 @@ function pdf(R) {
   d.setFillColor(28, 71, 103); d.rect(0, 0, W, 30, 'F');
   d.setTextColor(255); d.setFont('helvetica', 'bold'); d.setFontSize(16); d.text(rt('rep_title'), M, 13);
   d.setFont('helvetica', 'normal'); d.setFontSize(11); d.text(R.scopeName + ' · ' + R.per, M, 21);
-  d.setTextColor(84, 84, 84); d.setFontSize(9); y = 38; d.text(rt('rep_gen', { d: R.today }), M, y);
+  y = 34;
+  if (R.header) { const hh = Math.min(70, (W - 2 * M) * R.header.h / R.header.w); d.addImage(R.header.url, 'JPEG', M, y, W - 2 * M, hh); y += hh + 4; }
+  d.setTextColor(84, 84, 84); d.setFontSize(9); y += 4; d.text(rt('rep_gen', { d: R.today }), M, y);
+  if (R.filt) { const fl = d.splitTextToSize(rt('r_filters') + ': ' + R.filt, W - 2 * M); d.text(fl, M, y + 4.5); y += fl.length * 4.2; }
   const h2 = s => { if (y > 260) { d.addPage(); y = 20; } y += 9; d.setTextColor(28, 71, 103); d.setFont('helvetica', 'bold'); d.setFontSize(12.5); d.text(s, M, y); y += 2; d.setDrawColor(221, 227, 234); d.line(M, y, W - M, y); y += 5; d.setFont('helvetica', 'normal'); d.setTextColor(38, 38, 38); d.setFontSize(10); };
   h2(rt('rep_summary'));
   const lines = d.splitTextToSize(R.sum.join(' '), W - 2 * M); d.text(lines, M, y); y += lines.length * 4.8 + 2;
@@ -283,13 +319,6 @@ function pdf(R) {
     if (n.img === 'map' && R.map) { const mh = (W - 2 * M) * 820 / 1600; if (y + mh > 280) { d.addPage(); y = 20; } d.addImage(R.map, 'PNG', M, y, W - 2 * M, mh); y += mh + 3;
       d.setFontSize(7.5); d.setTextColor(84, 84, 84); const dl = d.splitTextToSize(rt('map_discl'), W - 2 * M); d.text(dl, M, y + 2); y += dl.length * 3.3 + 2; d.setFontSize(10); d.setTextColor(38, 38, 38); }
     if (n.img === 'year' || n.img === 'act') { const iw = 140, ih = iw * (n.img === 'act' ? 400 : 300) / 640; if (y + ih > 282) { d.addPage(); y = 20; } d.addImage(R.imgs[n.img === 'year' ? 0 : 1], 'PNG', (W - iw) / 2, y, iw, ih); y += ih + 2; } });
-  if (R.photos.length) { h2(rt('rep_photos')); const pw = (W - 2 * M - 6) / 2;
-    R.photos.forEach((p, i) => { const ph = Math.min(70, pw * p.h / p.w), pwi = ph * p.w / p.h, col = i % 2;
-      if (col === 0 && y + ph + 10 > 285) { d.addPage(); y = 20; }
-      const xx = M + col * (pw + 6) + (pw - pwi) / 2; d.addImage(p.url, 'JPEG', xx, y, pwi, ph);
-      d.setFontSize(8.5); d.setTextColor(84, 84, 84); const cl = d.splitTextToSize(p.cap || '', pw); d.text(cl.slice(0, 2), M + col * (pw + 6), y + ph + 4);
-      if (col === 1 || i === R.photos.length - 1) y += ph + 12; });
-    d.setFontSize(10); d.setTextColor(38, 38, 38); }
   const tbl = (title, head, body, pc, colStyles) => { h2(title); d.autoTable({ startY: y, head: [head], body: body.map(r => r.map((v, i) => typeof v === 'number' ? (pc.includes(i) ? rp(v) : rn(v)) : (v == null ? '–' : String(v)))),
     margin: { left: M, right: M }, styles: { fontSize: 8.5, cellPadding: 1.6 }, headStyles: { fillColor: [229, 236, 244], textColor: [28, 71, 103] }, columnStyles: colStyles || {},
     didParseCell: c => { if (c.column.index > 0 && c.section === 'body' && /^[\d\s.,%–-]+$/.test(c.cell.raw)) c.cell.styles.halign = 'right'; } }); y = d.lastAutoTable.finalY + 2; };
@@ -299,6 +328,14 @@ function pdf(R) {
   tbl(rt('rep_by_proj'), [rt('project'), rt('title_col'), rt('donor'), rt('m_ffs'), rt('m_tr')], R.byProj, [], { 1: { cellWidth: 70 } });
   h2(rt('rep_notes')); d.setFontSize(9);
   [rt('rep_n1'), rt('rep_n2', { n: rn(X.CFG.FLAG_LIMIT) }), rt('rep_n3')].forEach(s => { const l = d.splitTextToSize('• ' + s, W - 2 * M); if (y + l.length * 4.3 > 285) { d.addPage(); y = 20; } d.text(l, M, y); y += l.length * 4.3 + 1.5; });
+  d.setFontSize(10);
+  if (R.photos.length) { d.addPage(); y = 14; h2(rt('rep_annex')); const pw = (W - 2 * M - 6) / 2;
+    R.photos.forEach((p, i) => { const ph = Math.min(70, pw * p.h / p.w), pwi = ph * p.w / p.h, col = i % 2;
+      if (col === 0 && y + ph + 10 > 285) { d.addPage(); y = 20; }
+      const xx = M + col * (pw + 6) + (pw - pwi) / 2; d.addImage(p.url, 'JPEG', xx, y, pwi, ph);
+      d.setFontSize(8.5); d.setTextColor(84, 84, 84); const cl = d.splitTextToSize(p.cap || '', pw); d.text(cl.slice(0, 2), M + col * (pw + 6), y + ph + 4);
+      if (col === 1 || i === R.photos.length - 1) y += ph + 12; });
+    d.setFontSize(10); d.setTextColor(38, 38, 38); }
   const n = d.getNumberOfPages(); for (let i = 1; i <= n; i++) { d.setPage(i); d.setFontSize(8); d.setTextColor(84, 84, 84); d.text('FAO · ' + rt('footer_ffs') + ' · © FAO 2026', M, 292); d.text(i + ' / ' + n, W - M, 292, { align: 'right' }); }
   d.save(fname(R, 'pdf'));
 }
@@ -314,25 +351,27 @@ async function word(R) {
     ...rows.map(r => new D.TableRow({ children: r.map((v, i) => cell(typeof v === 'number' ? (pc.includes(i) ? rp(v) : rn(v)) : (v == null ? '–' : v), false, typeof v === 'number')) }))] });
   const img = (u, h = 281) => new D.Paragraph({ children: [new D.ImageRun({ data: b64(u), transformation: { width: 600, height: h } })] });
   const doc = new D.Document({ sections: [{ properties: { page: { margin: { top: 1000, bottom: 1000, left: 1000, right: 1000 } } }, children: [
+    ...(R.header ? [new D.Paragraph({ children: [new D.ImageRun({ data: b64(R.header.url), transformation: { width: 620, height: Math.round(Math.min(260, 620 * R.header.h / R.header.w)) } })] })] : []),
     P(rt('rep_title'), { size: 36, bold: true, color: '1C4767' }), P(R.scopeName + ' · ' + R.per, { size: 26, color: '116AAB' }), P(rt('rep_gen', { d: R.today }), { size: 18, color: '545454' }),
+    ...(R.filt ? [P(rt('r_filters') + ': ' + R.filt, { size: 18, color: '545454' })] : []),
     H(rt('rep_summary')), P(R.sum.join(' ')),
     H(rt('rep_key')), T(R.kpi.map(k => k[0]), [R.kpi.map(k => k[1])], []),
     ...R.narr.flatMap(n => [H(n.h), P(n.p.join(' ')),
       ...(n.img === 'map' && R.map ? [new D.Paragraph({ children: [new D.ImageRun({ data: b64(R.map), transformation: { width: 620, height: 318 } })] }), P(rt('map_discl'), { size: 15, color: '545454' })] : []),
       ...(n.img === 'year' ? [img(R.imgs[0])] : n.img === 'act' ? [img(R.imgs[1], 375)] : [])]),
-    ...(R.photos.length ? [H(rt('rep_photos')), ...R.photos.flatMap(p => { const w = 420, h = Math.round(w * p.h / p.w); return [new D.Paragraph({ children: [new D.ImageRun({ data: b64(p.url), transformation: { width: w, height: Math.min(h, 420) } })] }), P(p.cap || '', { size: 18, color: '545454' })]; })] : []),
     H(rt('rep_by_year')), T([rt('year'), rt('m_ffs'), rt('m_tr'), rt('m_pw'), rt('m_proj')], R.byYear, [3]),
     H(rt('rep_by_act')), T([rt('d_activity'), rt('m_ffs'), rt('share'), rt('m_trall'), rt('m_pw')], R.byAct, [2, 4]),
     H(rt('rep_by_area')), T([R.areaLabel, rt('m_ffs'), rt('m_tr'), rt('m_pw'), rt('m_proj')], R.byArea, [3]),
     H(rt('rep_by_proj')), T([rt('project'), rt('title_col'), rt('donor'), rt('m_ffs'), rt('m_tr')], R.byProj, []),
     H(rt('rep_notes')), ...[rt('rep_n1'), rt('rep_n2', { n: rn(X.CFG.FLAG_LIMIT) }), rt('rep_n3')].map(s => P('• ' + s, { size: 19 })),
+    ...(R.photos.length ? [new D.Paragraph({ pageBreakBefore: true, children: [] }), H(rt('rep_annex')), ...R.photos.flatMap(p => { const w = 420, h = Math.round(w * p.h / p.w); return [new D.Paragraph({ children: [new D.ImageRun({ data: b64(p.url), transformation: { width: w, height: Math.min(h, 420) } })] }), P(p.cap || '', { size: 18, color: '545454' })]; })] : []),
     P('© FAO 2026', { size: 16, color: '545454' })] }] });
   X.download(await D.Packer.toBlob(doc), fname(R, 'docx'));
 }
 
 function xls(R) {
   const wb = XLSX.utils.book_new(), add = (name, head, rows) => XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([head, ...rows]), name.slice(0, 31));
-  add('Summary', [rt('rep_title'), R.scopeName + ' ' + R.per], [[rt('rep_gen', { d: R.today })], [], ...R.sum.map(s => [s]), [], ...R.kpi, [], ...R.narr.flatMap(n => [[n.h], [n.p.join(' ')], []])]);
+  add('Summary', [rt('rep_title'), R.scopeName + ' ' + R.per], [[rt('rep_gen', { d: R.today })], ...(R.filt ? [[rt('r_filters') + ': ' + R.filt]] : []), [], ...R.sum.map(s => [s]), [], ...R.kpi, [], ...R.narr.flatMap(n => [[n.h], [n.p.join(' ')], []])]);
   add(rt('rep_by_year'), [rt('year'), rt('m_ffs'), rt('m_tr'), rt('m_pw'), rt('m_proj')], R.byYear);
   add(rt('rep_by_act'), [rt('d_activity'), rt('m_ffs'), rt('share'), rt('m_trall'), rt('m_pw')], R.byAct);
   add(rt('rep_by_area'), [R.areaLabel, rt('m_ffs'), rt('m_tr'), rt('m_pw'), rt('m_proj')], R.byArea);
@@ -342,5 +381,5 @@ function xls(R) {
   XLSX.writeFile(wb, fname(R, 'xlsx'));
 }
 
-window.FFS_REPORT = { init, prefill, preview, refresh() { if (!$('ry0').options.length) init(); }, lang() { $('rLang').value = X.LANG; acts(); fillWhich(); if (LAST && $('rOut').innerHTML) preview(); } };
+window.FFS_REPORT = { init, prefill, preview, refresh() { scopeLine(); }, lang() { $('rLang').value = X.LANG; scopeLine(); if (LAST && $('rOut').innerHTML) preview(); } };
 })();

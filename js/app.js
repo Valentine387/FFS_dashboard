@@ -23,7 +23,7 @@ let LANG = 'en';
 try { LANG = localStorage.getItem('ffs_lang') || (navigator.language || 'en').slice(0, 2); } catch (e) {}
 if (!I18N[LANG]) LANG = 'en';
 const t = (k, v) => { let s = (I18N[LANG] && I18N[LANG][k]) || I18N.en[k] || k; if (v) for (const x in v) s = s.split('{' + x + '}').join(v[x]); return s; };
-const tv = v => { if (LANG === 'en' || !I18N_VALUES[LANG]) return v; const d = I18N_VALUES[LANG]; return d[v] || d[actKey(v)] || v; };
+const tv = v => { if (LANG === 'en' || !I18N_VALUES[LANG]) return v; const d = I18N_VALUES[LANG]; if (d[v]) return d[v]; const m = String(v).match(/^(.*) \(([A-Z]{3})\)$/); if (m && d[m[1]]) return d[m[1]] + ' (' + m[2] + ')'; return d[actKey(v)] || v; };
 const loc = () => ({ en: 'en-GB', fr: 'fr-FR', es: 'es-ES' })[LANG];
 const nf = n => (n == null || isNaN(n)) ? '–' : Math.round(n).toLocaleString(loc());
 // K for thousands, M for millions (as in Tableau): 131,654 -> 131.7K, 1,238,399 -> 1.2M
@@ -69,7 +69,7 @@ function buildRows(master, lists) {
     const act = actName(r.activity_type), trainer = TRAINER.test(act);
     const trAll = num(r.n_individuals_trained) || 0, femAll = num(r.n_female_trained) || 0, maleAll = num(r.n_male_trained) || 0;
     out.push({
-      y, q: quarter(r.reporting_period), reg: reg ? REGIONS[reg] : 'Not specified', sub: subc ? (SUBREG[subc] ? SUBREG[subc] + ' (' + subc + ')' : subc) : 'Not specified',
+      y, q: quarter(r.reporting_period), reg: reg ? REGIONS[reg] + ' (' + reg + ')' : 'Not specified', sub: subc ? (SUBREG[subc] ? SUBREG[subc] + ' (' + subc + ')' : subc) : 'Not specified',
       ctry: ctry || 'Not specified', iso, a1: String(r.admin_1_name || '').trim(), a2: String(r.admin_2_name || '').trim(),
       proj: String(r.project_symbol || '').trim(), title: String(r.project_title || '').trim(), donor: String(r.project_donor || r.Donor || '').trim() || 'Not specified',
       pt: String(pt).trim(), sec: String(r.sector_of_production || '').trim() || 'Not specified', act, trainer,
@@ -94,7 +94,7 @@ async function loadData() {
   let sig = '';
   try { const h = await fetch(CFG.DATA_FILE, { method: 'HEAD', cache: 'no-cache' }); if (h.status === 404) throw new Error('404'); sig = [h.headers.get('last-modified'), h.headers.get('content-length'), h.headers.get('etag')].join('|'); META.modified = h.headers.get('last-modified'); }
   catch (e) { if (e.message === '404') throw e; }
-  const key = 'v4:' + new URL(CFG.DATA_FILE, location.href).href;
+  const key = 'v5:' + new URL(CFG.DATA_FILE, location.href).href;
   if (sig) { const hit = await idb.get(key); if (hit && hit.sig === sig) return hit.rows; }
   const r = await fetch(CFG.DATA_FILE, { cache: 'no-cache' });
   if (!r.ok) throw new Error(r.status === 404 ? '404' : 'HTTP ' + r.status);
@@ -331,16 +331,14 @@ function overview() {
   // gender donut with the total in the middle
   const o = total(rows), sx = o.fem + o.male;
   chart('cGender', { type: 'doughnut', data: { labels: [t('female'), t('male')], datasets: [{ data: [o.fem, o.male], backgroundColor: [FEM, MALE], borderWidth: 2, borderColor: '#fff' }] },
-    options: { cutout: '62%', layout: { padding: 28 }, plugins: { legend: { position: 'bottom' }, tooltip: { callbacks: { label: c => ' ' + c.label + ': ' + kf(c.raw) + ' (' + pf(sx ? c.raw / sx : 0) + ')' } } } },
+    options: { cutout: '58%', layout: { padding: 10 }, plugins: { dn: { on: true, center: false, fmt: kf }, legend: { position: 'bottom' }, tooltip: { callbacks: { label: c => ' ' + c.label + ': ' + kf(c.raw) + ' (' + pf(sx ? c.raw / sx : 0) + ')' } } } },
     plugins: [{ id: 'mid', afterDraw(ch) { const a = ch.chartArea, x = ch.ctx, cx = (a.left + a.right) / 2, cy = (a.top + a.bottom) / 2; x.save(); x.textAlign = 'center'; x.textBaseline = 'middle';
       x.fillStyle = '#116AAB'; x.font = '700 26px "Segoe UI",Arial'; x.fillText(kf(sx), cx, cy - 6); x.fillStyle = '#545454'; x.font = '12px "Segoe UI",Arial'; x.fillText(t('m_tr'), cx, cy + 16);
-      // percentages beside the ring
-      const meta = ch.getDatasetMeta(0); meta.data.forEach((arc, i) => { const p = arc.tooltipPosition(); const ang = (arc.startAngle + arc.endAngle) / 2, r = arc.outerRadius + 16;
-        x.fillStyle = '#262626'; x.font = '600 13px "Segoe UI",Arial'; x.fillText(pf(sx ? [o.fem, o.male][i] / sx : 0), cx + Math.cos(ang) * r, cy + Math.sin(ang) * r); }); x.restore(); } }] });
+x.restore(); } }] });
   // countries table
   const g2 = group(rows, r => r.ctry), reg = {}, iso = {}; rows.forEach(r => { reg[r.ctry] = r.reg; iso[r.ctry] = r.iso; });
   const data = [...g2.entries()].map(([k, v]) => ({ k, iso: iso[k], reg: reg[k], ffs: v.ffs, tr: v.tr, fem: v.fem, male: v.male, proj: v.proj.size, dist: v.dist.size }));
-  TABLES.countries = { cols: [['k', t('d_country'), 0, 'flag'], ['reg', t('d_region')], ['ffs', t('m_ffs'), 1, 'bar'], ['tr', t('m_tr'), 1], ['fem', t('m_fem'), 1], ['male', t('m_male'), 1], ['proj', t('m_proj'), 1], ['dist', t('m_dist'), 1]], data, sort: TABLES.countries ? TABLES.countries.sort : ['ffs', -1], onRow: d => { setOnly('country', d.k); update(); } };
+  TABLES.countries = { cols: [['k', t('d_country'), 0, 'flag'], ['reg', t('d_region')], ['ffs', t('m_ffs'), 1, 'bar'], ['tr', t('m_tr'), 1], ['fem', t('m_fem'), 1], ['male', t('m_male'), 1], ['proj', t('m_proj'), 1], ['dist', t('m_dist'), 1]], data, sort: TABLES.countries ? TABLES.countries.sort : ['k', 1], onRow: d => { setOnly('country', d.k); update(); } };
   drawTable('tCountries', 'countries');
 }
 // sortable tables (exact numbers)
@@ -435,7 +433,15 @@ let MY = [];
 try { MY = JSON.parse(localStorage.getItem('ffs_mydash') || '[]'); } catch (e) { MY = []; }
 const saveMy = () => { try { localStorage.setItem('ffs_mydash', JSON.stringify(MY)); } catch (e) {} };
 function specNow() { return { type: $('bType').value, m: $('bMeasure').value, dim: $('bDim').value, split: $('bSplit').value, top: +$('bTop').value, title: $('bTitle').value.trim() }; }
-function specTitle(s) { return s.title || (mlabel(s.m) + ' · ' + dlabel(s.dim) + (s.split !== 'none' ? ' · ' + dlabel(s.split) : '')); }
+const lc1 = s => LANG === 'en' || LANG === 'fr' || LANG === 'es' ? s.charAt(0).toLowerCase() + s.slice(1) : s;
+// a readable title when the user leaves the title box empty, e.g. "FFS running by country and sector"
+function specTitle(s) {
+  if (s.title) return s.title;
+  if (s.type === 'kpi') return mlabel(s.m) + ' · ' + perLabel();
+  if (s.type === 'map') return t('b_auto', { m: mlabel(s.m), d: lc1(F.country.size === 1 ? t('d_admin1') : t('d_country')) }) + ' · ' + perLabel();
+  return (s.split !== 'none' && s.type !== 'doughnut'
+    ? t('b_auto2', { m: mlabel(s.m), d: lc1(dlabel(s.dim)), s: lc1(dlabel(s.split)) }) : t('b_auto', { m: mlabel(s.m), d: lc1(dlabel(s.dim)) })) + ' · ' + perLabel();
+}
 function specData(s) {
   const rows = filtered(), key = DIMS[s.dim].k;
   let ent = [...group(rows, key).entries()].map(([k, o]) => [k, mv(o, s.m)]);
@@ -451,7 +457,46 @@ function specData(s) {
   const sk = DIMS[s.split].k, sp = [...group(rows.filter(r => keys.includes(key(r))), sk).entries()].sort((a, b) => b[1].ffs + b[1].tr / 50 - a[1].ffs - a[1].tr / 50).slice(0, 8).map(e => e[0]);
   return { labels, keys, sets: sp.map(v => { const g = group(rows.filter(r => sk(r) === v), key); return { label: String(tv(v)), data: keys.map(k => g.get(k) ? mv(g.get(k), s.m) : null) }; }) };
 }
-function renderSpec(canvasId, tableEl, s) {
+// doughnut: share on each slice and the total in the middle
+const donutLabels = { id: 'dn', afterDraw(ch, a, o) { if (!o || !o.on) return; const x = ch.ctx, meta = ch.getDatasetMeta(0), data = ch.data.datasets[0].data, tot = data.reduce((s, v) => s + (v || 0), 0); if (!meta.data.length) return;
+  const cx = meta.data[0].x, cy = meta.data[0].y; x.save(); x.textAlign = 'center'; x.textBaseline = 'middle';
+  meta.data.forEach((arc, i) => { const v = data[i] || 0; if (!tot || v / tot < 0.04) return; const ang = (arc.startAngle + arc.endAngle) / 2, r = (arc.innerRadius + arc.outerRadius) / 2;
+    const bg = String([].concat(ch.data.datasets[0].backgroundColor)[i] || '#000'), lum = /^#[0-9a-f]{6}$/i.test(bg) ? (parseInt(bg.slice(1, 3), 16) * 299 + parseInt(bg.slice(3, 5), 16) * 587 + parseInt(bg.slice(5, 7), 16) * 114) / 1000 : 0;
+    x.fillStyle = lum > 160 ? '#262626' : '#fff'; x.font = '700 12px "Segoe UI",Arial'; x.fillText(pf(v / tot), cx + Math.cos(ang) * r, cy + Math.sin(ang) * r - 6); x.font = '11px "Segoe UI",Arial'; x.fillText(o.fmt(v), cx + Math.cos(ang) * r, cy + Math.sin(ang) * r + 8); });
+  if (!o.pct && o.center !== false) { x.fillStyle = '#116AAB'; x.font = '700 24px "Segoe UI",Arial'; x.fillText(o.fmt(tot), cx, cy - 6); x.fillStyle = '#545454'; x.font = '12px "Segoe UI",Arial'; x.fillText(t('total'), cx, cy + 15); }
+  x.restore(); } };
+Chart.register(donutLabels);
+// small choropleth map used by "Build your own"
+const MINI = {};
+function miniMap(el, m) {
+  if (MINI[el.id]) { MINI[el.id].remove(); delete MINI[el.id]; }
+  const rows = filtered(), one = F.country.size === 1, byK = one ? group(rows.filter(r => r.p1), r => r.p1) : group(rows, r => r.iso);
+  const mp = L.map(el, { attributionControl: false, zoomControl: true, minZoom: 1, maxZoom: 9, zoomSnap: 0.25 }).setView([12, 30], 1.5); MINI[el.id] = mp;
+  L.geoJSON(GEO.land, { style: { fillColor: '#E1E1E1', fillOpacity: 1, stroke: false }, interactive: false }).addTo(mp);
+  L.geoJSON(GEO.countries, { style: { fillColor: '#E1E1E1', fillOpacity: 1, color: '#fff', weight: 0.6 }, interactive: false }).addTo(mp);
+  const vals = [...byK.values()].map(o => mv(o, m) || 0), b = breaks(vals);
+  const names = {}; rows.forEach(r => { if (one) names[r.p1] = r.a1; else names[r.iso] = r.ctry; });
+  const lay = L.geoJSON(one ? GEO.admin1 : GEO.countries, { filter: f => byK.has(one ? f.properties.p : f.properties.iso),
+    style: f => ({ fillColor: colorFor(mv(byK.get(one ? f.properties.p : f.properties.iso), m), b) || '#BDBDBD', fillOpacity: 0.95, color: '#fff', weight: 0.6 }),
+    onEachFeature: (f, l) => { const k = one ? f.properties.p : f.properties.iso; l.bindTooltip(`${one ? '' : flag(k, 12) + ' '}<b>${esc(names[k] || f.properties.n)}</b><br>${esc(mlabel(m))}: <b>${mfmt(mv(byK.get(k), m), m)}</b>`, { sticky: true }); } }).addTo(mp);
+  L.geoJSON(GEO.disputed, { interactive: false, style: { color: '#545454', weight: 1.2, dashArray: '2 3' } }).addTo(mp);
+  const lg = L.control({ position: 'bottomleft' }); lg.onAdd = () => { const d = L.DomUtil.create('div', 'mini-legend'); d.innerHTML = SEQ.map((c, i) => `<span><i style="background:${c}"></i>${i ? '≥ ' + kf(b[i - 1]) : '< ' + kf(b[0])}</span>`).join(''); return d; }; lg.addTo(mp);
+  try { if ((one || F.region.size || F.sub.size || F.country.size) && lay.getBounds().isValid()) mp.fitBounds(lay.getBounds(), { padding: [10, 10], maxZoom: 7 }); } catch (e) {}
+  setTimeout(() => mp.invalidateSize(), 60);
+}
+function kpiHtml(s) {
+  const rows = filtered(), o = total(rows), v = mv(o, s.m);
+  let h = `<div class="kcard"><div class="l">${esc(mlabel(s.m))}</div><div class="v" title="${esc(MEAS[s.m].pct ? pf(v, 1) : nf(v))}">${esc(mfmt(v, s.m))}</div><div class="s">${esc(perLabel())}</div></div>`;
+  if (s.dim !== 'year') { const top = [...group(rows, DIMS[s.dim].k).entries()].map(([k, g]) => [k, mv(g, s.m)]).filter(e => e[1] != null).sort((a, b) => b[1] - a[1]).slice(0, 3);
+    h += top.map(([k, val]) => `<div class="kcard sm"><div class="l">${esc(tv(k))}</div><div class="v">${esc(mfmt(val, s.m))}</div><div class="s">${esc(dlabel(s.dim))}</div></div>`).join(''); }
+  return h;
+}
+function renderSpec(canvasId, tableEl, s, kpiEl, mapEl) {
+  if (s.type === 'kpi' || s.type === 'map') {
+    if (CH[canvasId]) { CH[canvasId].destroy(); delete CH[canvasId]; }
+    if (s.type === 'kpi') kpiEl.innerHTML = kpiHtml(s); else miniMap(mapEl, s.m);
+    return null;
+  }
   const d = specData(s), m = s.m;
   if (s.type === 'table') {
     if (CH[canvasId]) { CH[canvasId].destroy(); delete CH[canvasId]; }
@@ -461,10 +506,10 @@ function renderSpec(canvasId, tableEl, s) {
   }
   const many = d.sets.length > 1, type = s.type === 'hbar' || s.type === 'stack' ? 'bar' : s.type;
   const ds = d.sets.map((x, i) => ({ label: x.label, data: x.data, borderRadius: type === 'bar' ? 3 : 0, tension: .25,
-    backgroundColor: type === 'doughnut' ? d.labels.map((_, j) => PAL[j % PAL.length]) : (many ? PAL[i % PAL.length] : BAR2), borderColor: type === 'doughnut' ? '#fff' : (many ? PAL[i % PAL.length] : BAR2) }));
+    backgroundColor: type === 'doughnut' ? d.labels.map((l, j) => l === t('other') ? '#BDBDBD' : PAL[j % PAL.length]) : (many ? PAL[i % PAL.length] : BAR2), borderColor: type === 'doughnut' ? '#fff' : (many ? PAL[i % PAL.length] : BAR2) }));
   const horiz = s.type === 'hbar', stack = s.type === 'stack';
   chart(canvasId, { type, data: { labels: d.labels, datasets: ds }, options: type === 'doughnut'
-    ? { cutout: '55%', plugins: { legend: { position: 'right' }, tooltip: { callbacks: { label: c => ' ' + c.label + ': ' + mfmt(c.raw, m) } } } }
+    ? { cutout: '55%', plugins: { dn: { on: true, pct: !!MEAS[m].pct, fmt: v => mfmt(v, m) }, legend: { position: 'right' }, tooltip: { callbacks: { label: c => ' ' + c.label + ': ' + mfmt(c.raw, m) } } } }
     : { indexAxis: horiz ? 'y' : 'x', layout: { padding: { right: horiz ? 40 : 0 } }, plugins: { vl: { on: !many && type === 'bar', fmt: v => mfmt(v, m) }, legend: { display: many, position: 'bottom' }, tooltip: { callbacks: { label: c => ' ' + c.dataset.label + ': ' + mfmt(c.raw, m) } } },
       scales: { [horiz ? 'x' : 'y']: { grid, beginAtZero: true, grace: '8%', stacked: stack, ticks: { callback: valTick(m) } }, [horiz ? 'y' : 'x']: { grid: { display: false }, stacked: stack, ticks: { autoSkip: false, maxRotation: 50, callback(v) { const s2 = this.getLabelForValue(v); return s2.length > 26 ? s2.slice(0, 24) + '…' : s2; } } } } } });
   return d;
@@ -472,19 +517,26 @@ function renderSpec(canvasId, tableEl, s) {
 let BUILD_D = null;
 function build() {
   const s = specNow(); $('bTitle').placeholder = specTitle(Object.assign({}, s, { title: '' }));
-  const isT = s.type === 'table'; $('bChartWrap').hidden = isT; $('bTableWrap').hidden = !isT;
-  BUILD_D = renderSpec('cBuild', $('tBuild'), s);
+  $('bHead').textContent = specTitle(s);
+  const ty = s.type; $('bChartWrap').hidden = ['table', 'kpi', 'map'].includes(ty); $('bTableWrap').hidden = ty !== 'table'; $('bKpi').hidden = ty !== 'kpi'; $('bMap').hidden = ty !== 'map';
+  ['bDim', 'bSplit', 'bTop'].forEach(id => $(id).closest('label').style.opacity = ty === 'map' || (ty === 'kpi' && id !== 'bDim') ? 0.4 : 1);
+  $('bPng').disabled = ty === 'map' || ty === 'kpi';
+  BUILD_D = renderSpec('cBuild', $('tBuild'), s, $('bKpi'), $('bMap'));
 }
 function myDash() {
   const g = $('myGrid'); Object.keys(CH).filter(k => k.startsWith('my_')).forEach(k => { CH[k].destroy(); delete CH[k]; });
-  g.innerHTML = MY.map((s, i) => `<div class="tile"><h3>${esc(specTitle(s))}</h3><div class="tbtn"><button data-png="${i}" title="PNG">⇩</button><button data-rm="${i}">${esc(t('remove'))}</button></div>
-    ${s.type === 'table' ? `<div class="tbl-wrap" style="max-height:260px"><table class="tbl" id="myt_${i}"></table></div>` : `<div class="ch"><canvas id="my_${i}"></canvas></div>`}</div>`).join('');
+  Object.keys(MINI).filter(k => k.startsWith('mym_')).forEach(k => { MINI[k].remove(); delete MINI[k]; });
+  g.innerHTML = MY.map((s, i) => `<div class="tile"><h3>${esc(specTitle(s))}</h3><div class="tbtn">${['map', 'kpi', 'table'].includes(s.type) ? '' : `<button data-png="${i}" title="PNG">⇩</button>`}<button data-rm="${i}">${esc(t('remove'))}</button></div>
+    ${s.type === 'table' ? `<div class="tbl-wrap" style="max-height:260px"><table class="tbl" id="myt_${i}"></table></div>` : s.type === 'kpi' ? `<div class="b-kpi" id="myk_${i}"></div>` : s.type === 'map' ? `<div class="b-map" id="mym_${i}"></div>` : `<div class="ch"><canvas id="my_${i}"></canvas></div>`}</div>`).join('');
   $('myEmpty').style.display = MY.length ? 'none' : 'block';
-  MY.forEach((s, i) => renderSpec('my_' + i, $('myt_' + i), s));
+  MY.forEach((s, i) => renderSpec('my_' + i, $('myt_' + i), s, $('myk_' + i), $('mym_' + i)));
   g.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { MY.splice(+b.dataset.rm, 1); saveMy(); myDash(); });
   g.querySelectorAll('[data-png]').forEach(b => b.onclick = () => { const c = CH['my_' + b.dataset.png]; if (c) pngOf(c, specTitle(MY[+b.dataset.png])); });
 }
-function pngOf(c, name) { const cv = document.createElement('canvas'); cv.width = c.canvas.width; cv.height = c.canvas.height; const x = cv.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, cv.width, cv.height); x.drawImage(c.canvas, 0, 0); cv.toBlob(b => download(b, name.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '_') + '.png')); }
+// PNG with the title written above the chart
+function pngOf(c, name) { const pad = 50, cv = document.createElement('canvas'); cv.width = c.canvas.width; cv.height = c.canvas.height + pad * (window.devicePixelRatio || 1); const x = cv.getContext('2d'), k = window.devicePixelRatio || 1;
+  x.fillStyle = '#fff'; x.fillRect(0, 0, cv.width, cv.height); x.fillStyle = '#1C4767'; x.font = `700 ${16 * k}px "Segoe UI",Arial`; x.textBaseline = 'middle'; x.fillText(name, 12 * k, pad * k / 2); x.drawImage(c.canvas, 0, pad * k);
+  cv.toBlob(b => download(b, name.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '_') + '.png')); }
 
 // ---------- language and layout ----------
 function applyLang() {
@@ -521,6 +573,7 @@ function wire() {
   $('mapLevel').onclick = e => { const v = e.target.dataset.v; if (!v) return; MAPL = v; $('mapLevel').querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.v === v)); drawMap(filtered()); };
   $('mapMeasure').onclick = e => { const v = e.target.dataset.v; if (!v) return; MAPM = v; $('mapMeasure').querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.v === v)); drawMap(filtered()); };
   ['tMeasure', 'tSplit', 'tPeriod', 'tCum'].forEach(id => $(id).addEventListener('change', trends));
+  $('tReset').onclick = () => { $('tMeasure').value = 'ffs'; $('tSplit').value = 'none'; $('tPeriod').value = 'y'; $('tCum').checked = false; trends(); };
   $('cmpDim').onchange = () => { CMP.dim = $('cmpDim').value; CMP.items = []; compare(); };
   $('cmpAdd').onchange = () => { const v = $('cmpAdd').value; if (!v) return; CMP.items = CMP.items.filter(i => i !== '__none__'); const val = CMP.dim === 'year' ? +v : v; if (CMP.items.length < 4) CMP.items.push(val); compare(); };
   $('cmpMeasure').onchange = compare;
