@@ -9,24 +9,6 @@
 </head>
 <body>
 <div id="app">
-  <header class="top">
-    <div class="brand">
-      <div class="logo" aria-hidden="true">FFS</div>
-      <div>
-        <h1 data-i18n="title">Global Farmer Field School Dashboard</h1>
-        <p data-i18n="subtitle">Farmer Field Schools and people trained through FAO projects</p>
-      </div>
-    </div>
-    <div class="top-right">
-      <label class="lang"><span class="sr" data-i18n="language">Language</span>
-        <select id="lang">
-          <option value="en">English</option>
-          <option value="fr">Français</option>
-          <option value="es">Español</option>
-        </select>
-      </label>
-    </div>
-  </header>
 
   <nav class="tabs" role="tablist">
     <button role="tab" data-tab="overview" class="on" data-i18n="tab_overview">Overview</button>
@@ -34,6 +16,9 @@
     <button role="tab" data-tab="compare" data-i18n="tab_compare">Comparison</button>
     <button role="tab" data-tab="build" data-i18n="tab_build">Build your own</button>
     <button role="tab" data-tab="reports" data-i18n="tab_reports">Reports</button>
+    <label class="lang"><span class="sr" data-i18n="language">Language</span>
+      <select id="lang"><option value="en">English</option><option value="fr">Français</option><option value="es">Español</option></select>
+    </label>
   </nav>
 
   <section class="filters" id="filters"></section>
@@ -86,6 +71,7 @@
             <label><span data-i18n="split_by">Split by</span><select id="tSplit"></select></label>
             <label><span data-i18n="period">Period</span><select id="tPeriod"><option value="y" data-i18n="year">Year</option><option value="q" data-i18n="quarter">Quarter</option></select></label>
             <label class="inline"><input type="checkbox" id="tCum"> <span data-i18n="cumulative">Cumulative</span></label>
+            <button class="ghost sm" id="tReset" data-i18n="reset">Reset</button>
           </div>
         </div>
         <div class="ch h360"><canvas id="cTrend"></canvas></div>
@@ -126,14 +112,18 @@
           <label><span data-i18n="b_type">Chart type</span><select id="bType">
             <option value="bar" data-i18n="ct_bar">Bars</option><option value="hbar" data-i18n="ct_hbar">Horizontal bars</option>
             <option value="line" data-i18n="ct_line">Line</option><option value="doughnut" data-i18n="ct_donut">Doughnut</option>
-            <option value="stack" data-i18n="ct_stack">Stacked bars</option><option value="table" data-i18n="ct_table">Table</option></select></label>
+            <option value="stack" data-i18n="ct_stack">Stacked bars</option><option value="table" data-i18n="ct_table">Table</option>
+            <option value="kpi" data-i18n="ct_kpi">KPI card</option><option value="map" data-i18n="ct_map">Map</option></select></label>
           <label><span data-i18n="measure">Measure</span><select id="bMeasure"></select></label>
           <label><span data-i18n="group_by">Group by</span><select id="bDim"></select></label>
           <label><span data-i18n="split_by">Split by</span><select id="bSplit"></select></label>
           <label><span data-i18n="show_top">Show top</span><select id="bTop"><option>5</option><option selected>10</option><option>15</option><option>25</option><option value="0" data-i18n="all">All</option></select></label>
           <label><span data-i18n="b_name">Title</span><input id="bTitle" type="text"></label>
         </div>
+        <h3 class="b-head" id="bHead"></h3>
         <div class="ch h360" id="bChartWrap"><canvas id="cBuild"></canvas></div>
+        <div class="b-kpi" id="bKpi" hidden></div>
+        <div class="b-map" id="bMap" hidden></div>
         <div class="tbl-wrap" id="bTableWrap" hidden><table class="tbl" id="tBuild"></table></div>
         <div class="actions">
           <button class="primary" id="bAdd" data-i18n="b_add">Add to my dashboard</button>
@@ -154,21 +144,24 @@
       <div class="card ask">
         <div class="card-h"><div><h2 data-i18n="ask_title">Ask the data</h2><p class="sub" data-i18n="ask_sub2">Ask in your own words. I remember what we are talking about, so you can follow up with “and women?” or “what about 2024?”.</p></div>
           <button class="ghost sm" id="chatNew" data-i18n="chat_new">New conversation</button></div>
+        <details class="chat-hist" id="chatHist"><summary><span data-i18n="chat_hist">Previous conversations</span> <span id="chatHistN"></span></summary><div id="chatHistList"></div></details>
         <div class="chat" id="chatLog" aria-live="polite"></div>
         <div class="chips" id="chatChips"></div>
         <div class="ask-row"><input id="askQ" type="text" data-i18n-ph="ask_ph" placeholder="e.g. How many Farmer Business Schools in Kenya in 2024?" autocomplete="off"><button class="primary" id="askGo" data-i18n="ask_go">Ask</button></div>
       </div>
       <div class="card">
-        <div class="card-h"><div><h2 data-i18n="r_title">Create a report</h2><p class="sub" data-i18n="r_sub">Choose the scope, then download it as PDF, Word or Excel</p></div></div>
+        <div class="card-h"><div><h2 data-i18n="r_title">Create a report</h2><p class="sub" data-i18n="r_sub2">The report follows the filters at the top of the page. Download it as PDF, Word or Excel.</p></div></div>
+        <div class="r-scope" id="rScopeLine"></div>
         <div class="rform">
-          <label><span data-i18n="r_scope">Scope</span><select id="rScope"><option value="global" data-i18n="r_global">Global</option><option value="region" data-i18n="f_region">FAO region</option><option value="country" data-i18n="f_country">Country</option></select></label>
-          <label id="rWhichL"><span data-i18n="r_which">Which</span><select id="rWhich"></select></label>
-          <label><span data-i18n="f_years">Years</span><div class="yr"><select id="ry0"></select><span>–</span><select id="ry1"></select></div></label>
           <label><span data-i18n="language">Language</span><select id="rLang"><option value="en">English</option><option value="fr">Français</option><option value="es">Español</option></select></label>
         </div>
-        <fieldset class="acts"><legend data-i18n="r_acts">Activity types</legend><div id="rActs"></div></fieldset>
-        <fieldset class="acts photos"><legend data-i18n="r_photos">Photos (optional)</legend>
-          <p class="sub" data-i18n="r_photos_hint">Add up to 6 photos (JPG or PNG). They appear in the report with your captions. Photos stay on your computer: nothing is uploaded to a server.</p>
+        <fieldset class="acts photos"><legend data-i18n="r_header">Header image (optional)</legend>
+          <p class="sub" data-i18n="r_header_hint">One wide picture shown at the top of the report, under the title bar.</p>
+          <label class="upload"><input type="file" id="rHeader" accept="image/*"> <span data-i18n="r_add_header">Choose header image</span></label>
+          <div id="rHeaderThumb" class="thumbs"></div>
+        </fieldset>
+        <fieldset class="acts photos"><legend data-i18n="r_photos">Photos for the annex (optional)</legend>
+          <p class="sub" data-i18n="r_photos_hint">Add up to 12 photos (JPG or PNG). They appear in an annex at the end of the report with your captions. Photos stay on your computer: nothing is uploaded to a server.</p>
           <label class="upload"><input type="file" id="rPhotos" accept="image/*" multiple> <span data-i18n="r_add_photos">Choose photos</span></label>
           <div id="rThumbs" class="thumbs"></div>
         </fieldset>

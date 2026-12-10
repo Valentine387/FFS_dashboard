@@ -85,3 +85,13 @@ The assistant in the Reports tab is rule-based (no AI service, nothing leaves th
 Edit the file in Excel, upload it to the `data` folder with the same name, and refresh the page. If the file is missing or damaged, the assistant falls back to a built-in copy of the original list.
 
 The assistant remembers the conversation: after “How many FFS in Pakistan in 2024?” you can ask “and women?”, “what about 2022 to 2025?” or “compare with Bangladesh”. Type “start over” or click *New conversation* to reset.
+
+## Reports
+
+The report follows the filters at the top of the page (years, region, sub-region, country, sector, activity, project, donor, project type). One country gives a country report with a province map; one region or sub-region gives a regional report; otherwise a global report. Any other filters in use are listed under the title. You can add a **header image** (shown at the top) and up to 12 **photos for the annex** (shown at the end with captions). Images stay in the browser.
+
+## Ask the data: history
+
+Each conversation is saved in the browser. *New conversation* starts a fresh one, and *Previous conversations* lists the last 30 so you can reopen or delete them. The history is kept per browser and is not shared with anyone.
+
+The assistant also recognises provinces, districts, project symbols, implementing partners, species and words in project titles straight from the Excel database.
